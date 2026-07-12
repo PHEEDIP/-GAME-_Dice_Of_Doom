@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DICE OF DOOM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0b0521;
+    --bg2:#150a35;
+    --bg3:#1e1050;
+    --pink:#ff2e6c;
+    --cyan:#00e5ff;
+    --gold:#ffd400;
+    --green:#39ff14;
+    --red:#ff3b3b;
+    --text:#f5f0ff;
+    --dim:#9a8fc9;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;}
+  body{
+    background:
+      radial-gradient(ellipse at 50% -10%, #2a1560 0%, var(--bg) 55%),
+      var(--bg);
+    color:var(--text);
+    font-family:'VT323', monospace;
+    font-size:22px;
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    overflow-x:hidden;
+    -webkit-font-smoothing:none;
+  }
+  .pixel{font-family:'Press Start 2P', monospace; letter-spacing:1px;}
+  .stage{
+    width:100%;
+    max-width:880px;
+    padding:18px;
+    position:relative;
+  }
+  /* CRT scanline overlay - signature effect */
+  .crt::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    background:repeating-linear-gradient(
+      to bottom,
+      rgba(255,255,255,0.035) 0px,
+      rgba(255,255,255,0.035) 1px,
+      transparent 2px,
+      transparent 4px
+    );
+    z-index:9999;
+    mix-blend-mode:overlay;
+  }
+  .crt::after{
+    content:"";
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    background:radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.55) 100%);
+    z-index:9998;
+  }
+  .flash{
+    position:fixed; inset:0; background:var(--red); opacity:0;
+    pointer-events:none; z-index:9997; mix-blend-mode:screen;
+  }
+  .flash.go{ animation:flashpop 0.35s steps(3) 1; }
+  @keyframes flashpop{ 0%{opacity:.85;} 100%{opacity:0;} }
+
+  .shake{ animation: shakeit 0.4s steps(4); }
+  @keyframes shakeit{
+    0%{transform:translate(0,0);} 25%{transform:translate(-6px,4px);}
+    50%{transform:translate(6px,-4px);} 75%{transform:translate(-4px,-6px);} 100%{transform:translate(0,0);}
+  }
+
+  h1.title{
+    text-align:center;
+    font-size:34px;
+    color:var(--gold);
+    text-shadow:3px 3px 0 var(--pink), 6px 6px 0 #00000066;
+    margin:6px 0 4px;
+    animation:flicker 3.2s infinite;
+  }
+  @keyframes flicker{
+    0%,100%{opacity:1;} 92%{opacity:1;} 93%{opacity:.6;} 94%{opacity:1;} 96%{opacity:.7;} 97%{opacity:1;}
+  }
+  .subtitle{ text-align:center; color:var(--dim); font-size:18px; margin-bottom:18px;}
+
+  .panel{
+    background:linear-gradient(180deg, var(--bg2), var(--bg3));
+    border:4px solid #3d2a80;
+    box-shadow: 0 0 0 4px #0b0521, 0 0 0 8px #4c33a0, 0 8px 0 #000000aa;
+    border-radius:2px;
+    padding:20px;
+    margin-bottom:16px;
+  }
+
+  /* ---------- Setup screen ---------- */
+  .btn{
+    font-family:'Press Start 2P', monospace;
+    font-size:13px;
+    background:var(--bg3);
+    color:var(--text);
+    border:3px solid var(--cyan);
+    box-shadow:0 4px 0 #00838f, 0 4px 0 #00838f inset;
+    padding:12px 14px;
+    cursor:pointer;
+    image-rendering:pixelated;
+    transition:transform .05s;
+  }
+  .btn:hover{ background:#241466; }
+  .btn:active{ transform:translateY(4px); box-shadow:none; }
+  .btn:disabled{ opacity:.35; cursor:not-allowed; filter:grayscale(1); }
+  .btn.pink{ border-color:var(--pink); box-shadow:0 4px 0 #a3123f; }
+  .btn.gold{ border-color:var(--gold); color:#241466; background:var(--gold); box-shadow:0 4px 0 #a37e00; }
+  .btn.green{ border-color:var(--green); box-shadow:0 4px 0 #1a8a00; }
+  .btn.red{ border-color:var(--red); box-shadow:0 4px 0 #9c0000; }
+
+  .row{display:flex; gap:12px; flex-wrap:wrap; justify-content:center;}
+  .count-row .btn{ width:64px; height:64px; font-size:20px; }
+  .count-row .btn.selected{ background:var(--pink); border-color:#fff; }
+
+  .name-inputs{ display:flex; flex-direction:column; gap:10px; margin-top:16px; }
+  .name-inputs input{
+    font-family:'VT323', monospace;
+    font-size:20px;
+    background:#0d0630;
+    border:3px solid var(--dim);
+    color:var(--text);
+    padding:8px 10px;
+    outline:none;
+  }
+  .name-inputs input:focus{ border-color:var(--cyan); }
+  .name-label{ font-size:16px; color:var(--dim); margin-bottom:-4px;}
+
+  /* ---------- Game screen ---------- */
+  .players-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit, minmax(180px,1fr));
+    gap:14px;
+    margin-bottom:16px;
+  }
+  .pcard{
+    position:relative;
+    background:#0d0630;
+    border:3px solid #4c33a0;
+    padding:12px;
+    text-align:center;
+    overflow:hidden;
+  }
+  .pcard.turn{ border-color:var(--gold); box-shadow:0 0 0 3px #000, 0 0 14px var(--gold); }
+  .pcard.dead{ filter:grayscale(1) brightness(.4); }
+  .pcard .avatar{ font-size:34px; line-height:1; margin-bottom:4px; }
+  .pcard .pname{ font-size:16px; color:var(--dim); margin-bottom:6px; height:16px; overflow:hidden; white-space:nowrap;}
+  .pcard .hpnum{ font-size:15px; margin-top:4px; }
+  .hpbar{ display:flex; gap:2px; justify-content:center; margin-top:4px; }
+  .hpseg{ width:12px; height:14px; background:#2a2050; border:1px solid #000; }
+  .hpseg.on-hi{ background:var(--green); }
+  .hpseg.on-mid{ background:var(--gold); }
+  .hpseg.on-lo{ background:var(--red); }
+  .shield-badge{
+    position:absolute; top:4px; right:4px; font-size:16px;
+    filter:drop-shadow(0 0 4px var(--cyan));
+  }
+  .dead-badge{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-family:'Press Start 2P'; font-size:14px; color:var(--red); background:#00000088;
+  }
+
+  .arena{ text-align:center; }
+  .dice-wrap{ display:flex; gap:18px; justify-content:center; margin:14px 0; }
+  .die{
+    width:72px; height:72px; background:#fff; border:4px solid #000;
+    display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr);
+    padding:9px; box-shadow:4px 4px 0 #000;
+  }
+  .die.rolling{ animation:diespin .08s steps(1) infinite; }
+  @keyframes diespin{ 0%{transform:rotate(0deg);} 100%{transform:rotate(6deg);} }
+  .pip{ width:12px; height:12px; border-radius:50%; margin:auto; background:transparent; }
+  .pip.on{ background:var(--bg); }
+
+  .turn-banner{ font-size:20px; color:var(--cyan); margin-bottom:8px; }
+  .roll-sum{ font-size:20px; color:var(--gold); margin:8px 0; }
+
+  .action-grid{ display:grid; grid-template-columns:repeat(2,1fr); gap:10px; max-width:420px; margin:14px auto 0; }
+  .action-grid .btn{ font-size:12px; padding:14px 6px; }
+
+  .target-list{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:10px; }
+
+  .log{
+    background:#05020f; border:3px solid #2a2050; padding:10px 14px;
+    height:130px; overflow-y:auto; font-size:18px; line-height:1.35;
+  }
+  .log div{ margin-bottom:2px; }
+  .log .sys{ color:var(--dim); }
+  .log .dmg{ color:var(--red); }
+  .log .heal{ color:var(--green); }
+  .log .shield{ color:var(--cyan); }
+  .log .crit{ color:var(--gold); }
+  .log .doom{ color:var(--pink); }
+
+  .footer-actions{ display:flex; justify-content:center; gap:10px; margin-top:14px; }
+
+  .overlay-center{ text-align:center; }
+  .winner-name{ font-size:26px; color:var(--gold); margin:10px 0; text-shadow:2px 2px 0 var(--pink); }
+
+  .mute-btn{
+    position:fixed; top:10px; right:10px; z-index:10000;
+    font-family:'Press Start 2P'; font-size:11px;
+    background:var(--bg3); color:var(--text); border:2px solid var(--cyan);
+    padding:8px 10px; cursor:pointer;
+  }
+
+  @media (max-width:480px){
+    h1.title{ font-size:24px; }
+    .die{ width:54px; height:54px; }
+    .action-grid .btn{ font-size:10px; }
+  }
+</style>
+</head>
+<body class="crt">
+<div class="flash" id="flash"></div>
+<button class="mute-btn pixel" id="muteBtn">🔊 SOUND</button>
+
+<div class="stage">
+  <h1 class="title pixel">DICE OF DOOM</h1>
+  <div class="subtitle">ทอย • เลือก • เอาชีวิตรอด</div>
+
+  <!-- SETUP SCREEN -->
+  <div class="panel" id="setupScreen">
+    <div class="pixel" style="font-size:14px; color:var(--cyan); margin-bottom:14px; text-align:center;">เลือกจำนวนผู้เล่น</div>
+    <div class="row count-row" id="countRow"></div>
+    <div class="name-inputs" id="nameInputs"></div>
+    <div class="row" style="margin-top:20px;">
+      <button class="btn gold" id="startBtn">▶ เริ่มเกม</button>
+    </div>
+    <div style="margin-top:16px; font-size:16px; color:var(--dim); text-align:center;">
+      HP เริ่มต้น 20 &nbsp;|&nbsp; ทอยลูกเต๋า 2 ลูกทุกเทิร์น &nbsp;|&nbsp; 1-1 = ระเบิดตัวเอง &nbsp;|&nbsp; 6-6 = อุกกาบาตถล่มทุกคน
+    </div>
+  </div>
+
+  <!-- GAME SCREEN -->
+  <div id="gameScreen" style="display:none;">
+    <div class="players-grid" id="playersGrid"></div>
+
+    <div class="panel arena">
+      <div class="turn-banner pixel" id="turnBanner"></div>
+
+      <div class="dice-wrap">
+        <div class="die" id="die1"></div>
+        <div class="die" id="die2"></div>
+      </div>
+      <div class="roll-sum" id="rollSum"></div>
+
+      <div id="rollControls">
+        <button class="btn pink" id="rollBtn">🎲 ทอยลูกเต๋า</button>
+      </div>
+
+      <div class="action-grid" id="actionGrid" style="display:none;">
+        <button class="btn" id="btnAttack">⚔ โจมตี</button>
+        <button class="btn green" id="btnHeal">✚ ฮีล</button>
+        <button class="btn" id="btnBuff" style="border-color:var(--cyan); box-shadow:0 4px 0 #007a8f;">🛡 บัฟ</button>
+        <button class="btn gold" id="btnRandom">🎰 สุ่ม</button>
+      </div>
+
+      <div class="target-list" id="targetList" style="display:none;"></div>
+
+      <div class="footer-actions" id="nextTurnWrap" style="display:none;">
+        <button class="btn green" id="nextTurnBtn">➤ เทิร์นถัดไป</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="log" id="logBox"></div>
+    </div>
+  </div>
+
+  <!-- GAME OVER SCREEN -->
+  <div class="panel overlay-center" id="overScreen" style="display:none;">
+    <div class="pixel" style="font-size:16px; color:var(--pink);">GAME OVER</div>
+    <div class="winner-name pixel" id="winnerName"></div>
+    <button class="btn gold" id="restartBtn" style="margin-top:14px;">↻ เล่นอีกครั้ง</button>
+  </div>
+</div>
+
+<script>
+/* ================= AUDIO (8-bit synth, no files) ================= */
+let actx = null;
+let soundOn = true;
+function ensureAudio(){ if(!actx){ actx = new (window.AudioContext||window.webkitAudioContext)(); } if(actx.state==='suspended'){actx.resume();} }
+function tone(freq, dur, type='square', vol=0.16, delay=0, slideTo=null){
+  if(!soundOn) return;
+  ensureAudio();
+  const t0 = actx.currentTime + delay;
+  const osc = actx.createOscillator();
+  const gain = actx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+  if(slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(slideTo,1), t0+dur);
+  gain.gain.setValueAtTime(vol, t0);
+  gain.gain.exponentialRampToValueAtTime(0.001, t0+dur);
+  osc.connect(gain).connect(actx.destination);
+  osc.start(t0);
+  osc.stop(t0+dur+0.02);
+}
+function noiseBurst(dur=0.4, vol=0.25, delay=0){
+  if(!soundOn) return;
+  ensureAudio();
+  const bufferSize = actx.sampleRate * dur;
+  const buffer = actx.createBuffer(1, bufferSize, actx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for(let i=0;i<bufferSize;i++){ data[i] = (Math.random()*2-1) * (1 - i/bufferSize); }
+  const src = actx.createBufferSource();
+  src.buffer = buffer;
+  const gain = actx.createGain();
+  gain.gain.setValueAtTime(vol, actx.currentTime+delay);
+  gain.gain.exponentialRampToValueAtTime(0.001, actx.currentTime+delay+dur);
+  src.connect(gain).connect(actx.destination);
+  src.start(actx.currentTime+delay);
+}
+const sfx = {
+  click(){ tone(520,0.06,'square',0.12); },
+  roll(){ for(let i=0;i<5;i++) tone(180+Math.random()*400,0.05,'square',0.1,i*0.06); },
+  attack(){ tone(140,0.12,'square',0.2); tone(90,0.15,'square',0.18,0.05); },
+  critical(){ tone(300,0.08,'square',0.2); tone(500,0.1,'square',0.2,0.08); tone(700,0.14,'square',0.22,0.16); },
+  heal(){ tone(440,0.08,'triangle',0.16); tone(660,0.08,'triangle',0.16,0.09); tone(880,0.12,'triangle',0.18,0.18); },
+  shield(){ tone(300,0.2,'sawtooth',0.14); tone(450,0.15,'sawtooth',0.1,0.05); },
+  block(){ tone(200,0.08,'square',0.2); tone(150,0.1,'square',0.18,0.06); },
+  meteor(){ noiseBurst(0.9,0.3,0); tone(90,0.8,'sawtooth',0.2,0,30); },
+  selfdestruct(){ noiseBurst(0.5,0.28,0); tone(120,0.4,'square',0.22,0,40); },
+  death(){ tone(300,0.15,'triangle',0.18); tone(220,0.15,'triangle',0.16,0.14); tone(140,0.3,'triangle',0.18,0.28); },
+  victory(){ [523,659,784,1046].forEach((f,i)=>tone(f,0.18,'square',0.18,i*0.15)); }
+};
+
+/* ================= GAME STATE ================= */
+const MAX_HP = 20;
+const AVATARS = ['🤖','🐲','🥷','👽'];
+const COLORS  = ['var(--cyan)','var(--pink)','var(--gold)','var(--green)'];
+
+const RANDOM_TABLE = {
+  3:  {type:'shield'},
+  4:  {type:'attack', dmg:4},
+  5:  {type:'attack', dmg:5},
+  6:  {type:'heal',   amt:4},
+  7:  {type:'heal',   amt:6, lucky:true},
+  8:  {type:'attack', dmg:7},
+  9:  {type:'critical', dmg:9},
+  10: {type:'attack', dmg:8, alsoShield:true},
+  11: {type:'critical', dmg:12}
+};
+
+let state = {
+  players: [],
+  currentIdx: 0,
+  sum: 0,
+  turnCount: 0,
+  solo: false
+};
+
+/* ---------- Setup screen ---------- */
+let chosenCount = 2;
+const countRow = document.getElementById('countRow');
+for(let n=1;n<=4;n++){
+  const b = document.createElement('button');
+  b.className = 'btn count-row' + (n===chosenCount?' selected':'');
+  b.textContent = n;
+  b.dataset.n = n;
+  b.addEventListener('click', ()=>{
+    sfx.click();
+    chosenCount = n;
+    document.querySelectorAll('.count-row .btn').forEach(x=>x.classList.remove('selected'));
+    b.classList.add('selected');
+    renderNameInputs();
+  });
+  countRow.appendChild(b);
+}
+function renderNameInputs(){
+  const wrap = document.getElementById('nameInputs');
+  wrap.innerHTML = '';
+  for(let i=0;i<chosenCount;i++){
+    const label = document.createElement('div');
+    label.className = 'name-label';
+    label.textContent = `ผู้เล่น ${i+1}`;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = 12;
+    input.placeholder = `ชื่อผู้เล่น ${i+1}`;
+    input.id = `nameInput${i}`;
+    wrap.appendChild(label);
+    wrap.appendChild(input);
+  }
+}
+renderNameInputs();
+
+document.getElementById('startBtn').addEventListener('click', ()=>{
+  ensureAudio();
+  sfx.click();
+  const players = [];
+  for(let i=0;i<chosenCount;i++){
+    const raw = document.getElementById(`nameInput${i}`).value.trim();
+    players.push({
+      id:i,
+      name: raw || `ผู้เล่น ${i+1}`,
+      hp: MAX_HP,
+      shield:false,
+      alive:true
+    });
+  }
+  state = { players, currentIdx:0, sum:0, turnCount:0, solo: chosenCount===1 };
+  document.getElementById('setupScreen').style.display='none';
+  document.getElementById('overScreen').style.display='none';
+  document.getElementById('gameScreen').style.display='block';
+  document.getElementById('logBox').innerHTML='';
+  logMsg('sys', `เริ่มเกม! ผู้เล่น ${players.length} คน — HP เริ่มต้น ${MAX_HP} หน่วยคนละเท่ากัน`);
+  renderPlayers();
+  startTurn();
+});
+
+document.getElementById('restartBtn').addEventListener('click', ()=>{
+  sfx.click();
+  document.getElementById('overScreen').style.display='none';
+  document.getElementById('gameScreen').style.display='none';
+  document.getElementById('setupScreen').style.display='block';
+});
+
+document.getElementById('muteBtn').addEventListener('click', (e)=>{
+  soundOn = !soundOn;
+  e.target.textContent = soundOn ? '🔊 SOUND' : '🔇 MUTED';
+  if(soundOn){ ensureAudio(); sfx.click(); }
+});
+
+/* ---------- Rendering ---------- */
+function renderPlayers(){
+  const grid = document.getElementById('playersGrid');
+  grid.innerHTML = '';
+  state.players.forEach((p, idx)=>{
+    const card = document.createElement('div');
+    card.className = 'pcard' + (idx===state.currentIdx && p.alive ? ' turn':'') + (!p.alive?' dead':'');
+    card.style.borderColor = idx===state.currentIdx && p.alive ? '' : '#4c33a0';
+
+    const segCount = 10;
+    const hpFrac = p.hp / MAX_HP;
+    let segClass = 'on-hi';
+    if(hpFrac<=0.5) segClass='on-mid';
+    if(hpFrac<=0.25) segClass='on-lo';
+    const filled = Math.round(hpFrac*segCount);
+    let segHtml = '';
+    for(let s=0;s<segCount;s++){
+      segHtml += `<div class="hpseg ${s<filled?segClass:''}"></div>`;
+    }
+
+    card.innerHTML = `
+      ${p.shield && p.alive ? '<div class="shield-badge">🛡</div>' : ''}
+      <div class="avatar" style="color:${COLORS[idx]}">${AVATARS[idx]}</div>
+      <div class="pname pixel" style="color:${COLORS[idx]}">${escapeHtml(p.name)}</div>
+      <div class="hpbar">${segHtml}</div>
+      <div class="hpnum">${Math.max(p.hp,0)} / ${MAX_HP} HP</div>
+      ${!p.alive ? '<div class="dead-badge pixel">DEAD</div>' : ''}
+    `;
+    grid.appendChild(card);
+  });
+}
+function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+
+function logMsg(cls, text){
+  const box = document.getElementById('logBox');
+  const line = document.createElement('div');
+  line.className = cls;
+  line.textContent = text;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+
+function screenFlash(){
+  const f = document.getElementById('flash');
+  f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+  const stage = document.querySelector('.stage');
+  stage.classList.remove('shake'); void stage.offsetWidth; stage.classList.add('shake');
+}
+
+/* ---------- Dice rendering ---------- */
+const PIP_LAYOUTS = {
+  1:[4],
+  2:[0,8],
+  3:[0,4,8],
+  4:[0,2,6,8],
+  5:[0,2,4,6,8],
+  6:[0,2,3,5,6,8]
+};
+function renderDie(el, value){
+  el.innerHTML='';
+  for(let i=0;i<9;i++){
+    const p = document.createElement('div');
+    p.className = 'pip' + (PIP_LAYOUTS[value].includes(i) ? ' on':'');
+    el.appendChild(p);
+  }
+}
+renderDie(document.getElementById('die1'), 1);
+renderDie(document.getElementById('die2'), 1);
+
+/* ---------- Turn flow ---------- */
+function alivePlayers(){ return state.players.filter(p=>p.alive); }
+function opponentsOf(p){ return state.players.filter(o=>o.alive && o.id!==p.id); }
+
+function startTurn(){
+  state.turnCount++;
+  document.getElementById('rollSum').textContent='';
+  document.getElementById('actionGrid').style.display='none';
+  document.getElementById('targetList').style.display='none';
+  document.getElementById('nextTurnWrap').style.display='none';
+  document.getElementById('rollControls').style.display='block';
+  document.getElementById('rollBtn').disabled=false;
+  const cur = state.players[state.currentIdx];
+  document.getElementById('turnBanner').textContent = `🎯 เทิร์นของ ${cur.name}`;
+  renderPlayers();
+}
+
+document.getElementById('rollBtn').addEventListener('click', doRoll);
+function doRoll(){
+  ensureAudio();
+  document.getElementById('rollBtn').disabled = true;
+  sfx.roll();
+  const d1el = document.getElementById('die1');
+  const d2el = document.getElementById('die2');
+  d1el.classList.add('rolling'); d2el.classList.add('rolling');
+  let ticks = 0;
+  const spin = setInterval(()=>{
+    renderDie(d1el, 1+Math.floor(Math.random()*6));
+    renderDie(d2el, 1+Math.floor(Math.random()*6));
+    ticks++;
+    if(ticks>8){
+      clearInterval(spin);
+      d1el.classList.remove('rolling'); d2el.classList.remove('rolling');
+      const d1 = 1+Math.floor(Math.random()*6);
+      const d2 = 1+Math.floor(Math.random()*6);
+      renderDie(d1el, d1);
+      renderDie(d2el, d2);
+      resolveRoll(d1,d2);
+    }
+  }, 70);
+}
+
+function resolveRoll(d1,d2){
+  const cur = state.players[state.currentIdx];
+  document.getElementById('rollControls').style.display='none';
+
+  if(d1===1 && d2===1){
+    document.getElementById('rollSum').textContent = '1-1 !!';
+    doSelfDestruct(cur);
+    return;
+  }
+  if(d1===6 && d2===6){
+    document.getElementById('rollSum').textContent = '6-6 !!';
+    doMeteor(cur);
+    return;
+  }
+  const sum = d1+d2;
+  state.sum = sum;
+  document.getElementById('rollSum').textContent = `รวม = ${sum}`;
+  showActionChoices(cur, sum);
+}
+
+function doSelfDestruct(cur){
+  screenFlash();
+  sfx.selfdestruct();
+  const dmg = 6;
+  cur.hp = Math.max(0, cur.hp - dmg);
+  logMsg('doom', `💥 ${cur.name} ทอยได้ 1-1! ระเบิดตัวเอง ได้รับ ${dmg} ดาเมจ!`);
+  checkDeath(cur);
+  finishResolution();
+}
+
+function doMeteor(cur){
+  screenFlash();
+  sfx.meteor();
+  const dmg = 5;
+  logMsg('doom', `☄️ ${cur.name} ทอยได้ 6-6! อุกกาบาตถล่มทุกคน! (${dmg} ดาเมจ ไม่โดนบล็อกด้วยชิลด์)`);
+  alivePlayers().forEach(p=>{
+    p.hp = Math.max(0, p.hp - dmg);
+  });
+  alivePlayers().forEach(checkDeath);
+  finishResolution();
+}
+
+function showActionChoices(cur, sum){
+  const grid = document.getElementById('actionGrid');
+  grid.style.display='grid';
+  const hasTargets = opponentsOf(cur).length>0;
+  document.getElementById('btnAttack').disabled = !hasTargets;
+  document.getElementById('btnAttack').title = hasTargets ? '' : 'ไม่มีเป้าหมาย';
+}
+
+document.getElementById('btnAttack').addEventListener('click', ()=>{
+  const cur = state.players[state.currentIdx];
+  const opps = opponentsOf(cur);
+  sfx.click();
+  document.getElementById('actionGrid').style.display='none';
+  if(opps.length===1){
+    resolveDamage(cur, opps[0], state.sum, false);
+  } else {
+    showTargetPicker(cur, opps, (target)=>{
+      resolveDamage(cur, target, state.sum, false);
+    });
+  }
+});
+
+document.getElementById('btnHeal').addEventListener('click', ()=>{
+  const cur = state.players[state.currentIdx];
+  sfx.click();
+  const amt = state.sum;
+  const before = cur.hp;
+  cur.hp = Math.min(MAX_HP, cur.hp + amt);
+  const healed = cur.hp - before;
+  sfx.heal();
+  logMsg('heal', `✚ ${cur.name} ฮีล ${healed} HP (${cur.hp}/${MAX_HP})`);
+  document.getElementById('actionGrid').style.display='none';
+  finishResolution();
+});
+
+document.getElementById('btnBuff').addEventListener('click', ()=>{
+  const cur = state.players[state.currentIdx];
+  sfx.click();
+  cur.shield = true;
+  sfx.shield();
+  logMsg('shield', `🛡 ${cur.name} ตั้งการ์ด! บล็อกการโจมตีครั้งถัดไปได้ 1 ครั้ง`);
+  document.getElementById('actionGrid').style.display='none';
+  finishResolution();
+});
+
+document.getElementById('btnRandom').addEventListener('click', ()=>{
+  const cur = state.players[state.currentIdx];
+  sfx.click();
+  document.getElementById('actionGrid').style.display='none';
+  const effect = RANDOM_TABLE[state.sum];
+  if(!effect){ finishResolution(); return; }
+
+  if(effect.type==='shield'){
+    cur.shield = true;
+    sfx.shield();
+    logMsg('shield', `🎰 สุ่มได้ SHIELD! ${cur.name} ตั้งการ์ด!`);
+    finishResolution();
+  } else if(effect.type==='heal'){
+    const before = cur.hp;
+    cur.hp = Math.min(MAX_HP, cur.hp + effect.amt);
+    sfx.heal();
+    logMsg('heal', `🎰 สุ่มได้ ${effect.lucky?'LUCKY HEAL':'HEAL'}! ${cur.name} ฟื้นฟู ${cur.hp-before} HP`);
+    finishResolution();
+  } else if(effect.type==='attack' || effect.type==='critical'){
+    const opps = opponentsOf(cur);
+    if(opps.length===0){
+      logMsg('sys', `🎰 สุ่มได้โจมตี แต่ไม่มีเป้าหมาย พลังงานสูญเปล่า!`);
+      finishResolution();
+      return;
+    }
+    const target = opps[Math.floor(Math.random()*opps.length)];
+    resolveDamage(cur, target, effect.dmg, effect.type==='critical', ()=>{
+      if(effect.alsoShield){
+        cur.shield = true;
+        logMsg('shield', `🛡 ${cur.name} ได้รับชิลด์เพิ่มจากคอมโบ!`);
+      }
+    });
+  }
+});
+
+function showTargetPicker(cur, opps, onPick){
+  const tl = document.getElementById('targetList');
+  tl.innerHTML = '';
+  tl.style.display='flex';
+  const label = document.createElement('div');
+  label.className='pixel';
+  label.style.cssText='width:100%;text-align:center;font-size:12px;color:var(--dim);margin-bottom:6px;';
+  label.textContent='เลือกเป้าหมาย';
+  tl.appendChild(label);
+  opps.forEach(o=>{
+    const b = document.createElement('button');
+    b.className = 'btn';
+    b.textContent = `${AVATARS[o.id]} ${o.name} (${Math.max(o.hp,0)} HP)`;
+    b.addEventListener('click', ()=>{
+      sfx.click();
+      tl.style.display='none';
+      onPick(o);
+    });
+    tl.appendChild(b);
+  });
+}
+
+function resolveDamage(cur, target, dmg, isCritical, after){
+  if(target.shield){
+    target.shield = false;
+    sfx.block();
+    logMsg('shield', `🛡 ${target.name} บล็อกการโจมตีของ ${cur.name} ได้สำเร็จ!`);
+  } else {
+    target.hp = Math.max(0, target.hp - dmg);
+    if(isCritical){
+      sfx.critical();
+      logMsg('crit', `💢 CRITICAL! ${cur.name} โจมตี ${target.name} แรง ${dmg} ดาเมจ!`);
+    } else {
+      sfx.attack();
+      logMsg('dmg', `⚔ ${cur.name} โจมตี ${target.name} ${dmg} ดาเมจ`);
+    }
+    checkDeath(target);
+  }
+  if(after) after();
+  finishResolution();
+}
+
+function checkDeath(p){
+  if(p.alive && p.hp<=0){
+    p.alive = false;
+    sfx.death();
+    logMsg('doom', `☠ ${p.name} ถูกกำจัดออกจากเกม!`);
+  }
+}
+
+function finishResolution(){
+  renderPlayers();
+  const alive = alivePlayers();
+
+  if(state.solo){
+    if(alive.length===0){
+      showGameOver(null, true);
+      return;
+    }
+  } else {
+    if(alive.length<=1){
+      showGameOver(alive[0]||null, false);
+      return;
+    }
+  }
+  document.getElementById('nextTurnWrap').style.display='block';
+}
+
+document.getElementById('nextTurnBtn').addEventListener('click', ()=>{
+  sfx.click();
+  advanceTurn();
+});
+
+function advanceTurn(){
+  const n = state.players.length;
+  let next = state.currentIdx;
+  for(let i=0;i<n;i++){
+    next = (next+1)%n;
+    if(state.players[next].alive){ state.currentIdx = next; break; }
+  }
+  startTurn();
+}
+
+function showGameOver(winner, soloDied){
+  document.getElementById('gameScreen').style.display='none';
+  const over = document.getElementById('overScreen');
+  over.style.display='block';
+  if(soloDied){
+    sfx.death();
+    document.getElementById('winnerName').textContent = `💀 รอดชีวิตได้ ${state.turnCount} เทิร์น`;
+  } else if(winner){
+    sfx.victory();
+    document.getElementById('winnerName').textContent = `🏆 ${winner.name} ชนะ!`;
+  } else {
+    sfx.victory();
+    document.getElementById('winnerName').textContent = `🤝 เสมอกัน — ไม่มีใครรอด!`;
+  }
+}
+</script>
+</body>
+</html>
